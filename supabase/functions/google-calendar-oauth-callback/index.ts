@@ -99,7 +99,7 @@ Deno.serve(async (request) => {
       access_token_expires_at: expiresAt,
       token_scope: tokenScope.length > 0 ? tokenScope : existingConnection?.token_scope || [],
       reminders_enabled: existingConnection?.reminders_enabled ?? true,
-      create_events: existingConnection?.create_events ?? true,
+      create_events: false,
       min_slot_minutes: existingConnection?.min_slot_minutes ?? defaults.min_slot_minutes,
       lookahead_minutes: existingConnection?.lookahead_minutes ?? defaults.lookahead_minutes,
       session_minutes: existingConnection?.session_minutes ?? defaults.session_minutes,

@@ -2,6 +2,7 @@ import { formatRecapMessage, formatResearchMessage, formatStreakMessage, formatT
 import { buildResearchArtifacts } from "./research-artifacts.js";
 import { renderVisualStudyPack } from "./visual-renderer.js";
 import { ASSISTANT_STYLES, DEFAULT_ASSISTANT_STYLE_ID, getAssistantStyle } from "./assistant-styles.js";
+import { createQuizManager } from "./quiz-manager.js";
 
 const TOPIC_PREFIX_PATTERNS = [
   /^give me a crash course on\s+/i,
@@ -143,32 +144,44 @@ function buildHelpText() {
     "/start - Welcome message and quick intro",
     "/help - Show this help menu",
     "/learn <topic> - Search the web with TinyFish and return deep study notes",
+    "/quiz [topic] - Start a quiz using your saved notes or a new topic",
     "/cancel - Stop your active search",
+    "/stop - Stop the current quiz session",
     "/recap <topic> - Get a quick recap of a saved topic",
+    "/report [topic] - Show your quiz progress report",
     "/style - Choose how your assistant speaks",
     "/streak - Check your learning streak and quiz counts",
+    "/calendar - Connect Google Calendar for nudges",
+    "/scan_now - Run the calendar slot scan for this chat",
     "/topics - List your previously saved topics",
     "",
     "You can also send plain text directly.",
     "Examples:",
     "/learn teach me about machine learning",
+    "/quiz transformers",
     "I have 5 mins to learn about neural networks",
     "Give me a deep university-level breakdown of reinforcement learning",
     "",
     "What you will get:",
     "- a clear high-level overview",
     "- rich, high-level study notes",
+    "- follow-up quiz questions with remediation",
     "- polished visual study materials in PDF and JPEG when available",
     "- curated source links when available"
   ].join("\n");
 }
 
-export function createBot({ telegramClient, tinyfishClient, notesStore, visualAssetStore }) {
+export function createBot({ telegramClient, tinyfishClient, notesStore, visualAssetStore, quizConfig = {} }) {
   const HEARTBEAT_INTERVAL_MS = 30000;
   const TOPIC_NAV_PREFIX = "topicnav";
   const STYLE_PICK_PREFIX = "stylepick";
   const activeSearches = new Map();
   const stylePreferences = new Map();
+  const quizManager = createQuizManager({
+    telegramClient,
+    notesStore,
+    ...quizConfig
+  });
 
   function getSearchKey(chatId, userId) {
     return `${chatId}:${userId || "anon"}`;
@@ -626,6 +639,13 @@ export function createBot({ telegramClient, tinyfishClient, notesStore, visualAs
         return handleTopicNavigation(update.callback_query);
       }
 
+      if (update.callback_query) {
+        const handled = await quizManager.handleCallbackQuery(update.callback_query);
+        if (handled) {
+          return;
+        }
+      }
+
       const message = update.message;
 
       if (!message || typeof message.text !== "string") {
@@ -638,12 +658,19 @@ export function createBot({ telegramClient, tinyfishClient, notesStore, visualAs
       const text = normalizeCommandText(message.text);
 
       if (text === "/start") {
-        await reply(chatId, "Welcome to Live Learn.\n\nBefore we begin, choose your assistant style first.");
+        await reply(
+          chatId,
+          "Welcome to Live Learn.\n\nYou can research with /learn and quiz yourself with /quiz.\n\nBefore we begin, choose your assistant style first."
+        );
         return sendStylePicker(chatId, userId);
       }
 
       if (text === "/help") {
         return reply(chatId, buildHelpText());
+      }
+
+      if (await quizManager.handleCommand(text, { chatId, userId })) {
+        return;
       }
 
       if (text === "/streak") {
@@ -657,6 +684,14 @@ export function createBot({ telegramClient, tinyfishClient, notesStore, visualAs
 
       if (text === "/cancel") {
         return handleCancel(chatId, userId);
+      }
+
+      if (quizManager.hasActiveSession(chatId)) {
+        if (text.startsWith("/")) {
+          return reply(chatId, "A quiz session is active. Reply to the current question, or use /stop before running other commands.");
+        }
+
+        return quizManager.handleMessage(message);
       }
 
       if (text === "/topics" || text === "/topic") {

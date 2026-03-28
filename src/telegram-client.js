@@ -90,11 +90,12 @@ export function createTelegramClient(botToken) {
     async sendLongMessage(chatId, text, extra = {}) {
       const chunks = splitMessage(text);
 
-      for (const chunk of chunks) {
+      for (let index = 0; index < chunks.length; index += 1) {
+        const chunk = chunks[index];
         await callTelegram("sendMessage", {
           chat_id: chatId,
           text: chunk,
-          ...extra
+          ...(index === 0 ? extra : {})
         });
       }
     },

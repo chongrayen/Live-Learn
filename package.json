@@ -2,14 +2,12 @@
   "name": "live-learn",
   "version": "1.0.0",
   "private": true,
-  "description": "Live&Learn repo with the Telegram research backend plus the AILearn CLI and quiz flow.",
+  "description": "Live&Learn Telegram bot for research notes, quizzes, remediation, and calendar nudges.",
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "ailearn": "node kwangyang/main.js",
-    "ailearn:telegram": "node kwangyang/main.js --telegram",
-    "check": "node --check src/server.js && node --check kwangyang/main.js"
+    "check": "node --check src/server.js && node --check src/bot.js && node --check src/quiz-manager.js && node --check src/quiz/engine.js && node --check src/quiz/noteContext.js && node --check src/quiz/tinyfishRemediation.js && node --check src/quiz/supabaseProgressStore.js"
   },
   "engines": {
     "node": ">=20"

@@ -8,6 +8,19 @@ import { createBot } from "./bot.js";
 import { createNotesStore } from "./notes-store.js";
 import { createVisualAssetStore } from "./visual-asset-store.js";
 
+function normalizeEnvValue(value) {
+  const trimmed = value.trim();
+
+  if (
+    (trimmed.startsWith("\"") && trimmed.endsWith("\""))
+    || (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1);
+  }
+
+  return trimmed;
+}
+
 function loadEnvFile() {
   try {
     const envPath = path.resolve(process.cwd(), ".env");
@@ -29,7 +42,7 @@ function loadEnvFile() {
       }
 
       const key = trimmed.slice(0, separatorIndex).trim();
-      const value = trimmed.slice(separatorIndex + 1).trim();
+      const value = normalizeEnvValue(trimmed.slice(separatorIndex + 1));
       if (!process.env[key]) {
         process.env[key] = value;
       }
@@ -65,12 +78,24 @@ async function registerBotCommands(telegramClient) {
       description: "Research a topic and get learning notes"
     },
     {
+      command: "quiz",
+      description: "Start a quiz on a saved or new topic"
+    },
+    {
       command: "cancel",
       description: "Stop your active search"
     },
     {
+      command: "stop",
+      description: "Stop the current quiz session"
+    },
+    {
       command: "recap",
       description: "Quick recap of a saved topic"
+    },
+    {
+      command: "report",
+      description: "Show your quiz progress report"
     },
     {
       command: "style",
@@ -79,6 +104,14 @@ async function registerBotCommands(telegramClient) {
     {
       command: "streak",
       description: "Check your learning streak"
+    },
+    {
+      command: "calendar",
+      description: "Connect Google Calendar"
+    },
+    {
+      command: "scan_now",
+      description: "Run a calendar slot scan now"
     },
     {
       command: "topics",
@@ -170,7 +203,24 @@ const visualAssetStore = createVisualAssetStore({
   serviceRoleKey: config.supabaseServiceRoleKey,
   bucket: config.supabaseBucket
 });
-const bot = createBot({ telegramClient, tinyfishClient, notesStore, visualAssetStore });
+const bot = createBot({
+  telegramClient,
+  tinyfishClient,
+  notesStore,
+  visualAssetStore,
+  quizConfig: {
+    supabaseUrl: config.supabaseUrl,
+    supabaseServiceRoleKey: config.supabaseServiceRoleKey,
+    supabaseAnonKey: config.supabaseAnonKey,
+    openaiApiKey: config.openaiApiKey,
+    generationModel: config.generationModel,
+    studyNotesTable: config.supabaseNotesTable,
+    quizAttemptsTable: config.quizAttemptsTable,
+    progressReportsTable: config.progressReportsTable,
+    cronSecret: config.cronSecret,
+    tinyfishApiKey: config.tinyfishApiKey
+  }
+});
 
 async function main() {
   await registerBotCommands(telegramClient);

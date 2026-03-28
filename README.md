@@ -1,23 +1,31 @@
 # Live&Learn
 
-This repository now contains two complementary Live&Learn flows:
+Live&Learn is a Node.js Telegram bot that turns a chat into a lightweight study workflow:
 
-- `src/`: a Telegram bot backend that accepts learning requests, sends research jobs to TinyFish, stores notes in Supabase, and renders visual study assets.
-- `kwangyang/`: the AILearn CLI and quiz loop for question generation, remediation, progress tracking, and Telegram-based quiz delivery.
+- research a topic with TinyFish
+- save notes and topic history in Supabase
+- generate quizzes with OpenAI
+- build remediation and post-quiz micro-lessons
+- render Mermaid-based study visuals to PDF and JPEG
+- scan Google Calendar for short review slots and quiz windows
 
-Both flows can coexist in the same repo because they share the same product direction:
+## What Is In This Repo
 
-- TinyFish for web research and remediation context
-- Supabase for persistence and scheduling data
-- Google Calendar via Supabase Edge Functions for study nudges
+- `src/`: Telegram bot runtime, research flow, quiz flow, note formatting, visuals, and storage adapters
+- `src/quiz/`: quiz engine, note retrieval, progress reporting, and TinyFish remediation
+- `supabase/functions/`: Google Calendar OAuth and calendar scan Edge Functions
+- `supabase/migrations/`: SQL migrations for note storage, calendar scheduling, and quiz micro-lessons
+- `scripts/run-calendar-scan-at.ps1`: local helper to trigger the calendar scan at an exact time
 
-## Project layout
+## Prerequisites
 
-```text
-src/        Telegram research backend
-kwangyang/  CLI, quiz engine, and Telegram quiz bot
-supabase/   Edge Functions and SQL migrations
-```
+- Node.js `20+`
+- npm
+- a Telegram bot token from BotFather
+- a TinyFish API key
+- a Supabase project if you want persistence, quizzes, reports, or calendar integration
+- an OpenAI API key if you want `/quiz`
+- Google OAuth credentials if you want `/calendar` and `/scan_now`
 
 ## Install
 
@@ -25,165 +33,238 @@ supabase/   Edge Functions and SQL migrations
 npm install
 ```
 
-## Available scripts
+## Scripts
 
 ```bash
 npm start
 npm run dev
-npm run ailearn -- --topic "LLMs and inference"
-npm run ailearn:telegram
 npm run check
 ```
 
-What each script does:
+- `npm start`: runs the bot from `src/server.js`
+- `npm run dev`: runs the bot in watch mode
+- `npm run check`: syntax-checks the main bot and quiz modules
 
-- `npm start`: run the Telegram research backend from `src/server.js`
-- `npm run dev`: run the backend in watch mode
-- `npm run ailearn -- --topic "..."`: run the AILearn CLI from `kwangyang/main.js`
-- `npm run ailearn:telegram`: run the Telegram quiz bot from `kwangyang/main.js --telegram`
-- `npm run check`: syntax-check both main entrypoints
+## Environment Setup
 
-## Environment setup
+The bot loads `.env` automatically at startup. Copy `.env.example` to `.env`, then fill in the variables you need.
 
-Copy `.env.example` to `.env`, then add the variables you need for the flow you want to run.
-
-### Shared / common
+### Minimum variables to boot the bot
 
 ```bash
-TINYFISH_API_KEY=sk-tinyfish-*****
-SUPABASE_URL=https://your-project-id.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
+TELEGRAM_BOT_TOKEN=your-telegram-bot-token
+TINYFISH_API_KEY=your-tinyfish-api-key
 ```
 
-### Telegram research backend in `src/`
+`TELEGRAM_BOT_KEY` is also accepted as a fallback for `TELEGRAM_BOT_TOKEN`.
+
+### Recommended full local `.env`
 
 ```bash
 PORT=3000
 TELEGRAM_MODE=polling
 TELEGRAM_BOT_TOKEN=your-telegram-bot-token
 TELEGRAM_SECRET_TOKEN=
+
+TINYFISH_API_KEY=your-tinyfish-api-key
 TINYFISH_BASE_URL=https://agent.tinyfish.ai
 TINYFISH_RESEARCH_PATH=/v1/automation/run-sse
 TINYFISH_AUTH_MODE=x-api-key
 TINYFISH_AUTH_HEADER=X-API-Key
 TINYFISH_DEBUG_ERRORS=true
 TINYFISH_MAX_WEBSITES=0
+
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
+SUPABASE_ANON_KEY=your-supabase-anon-key
 SUPABASE_NOTES_TABLE=study_notes
 SUPABASE_ACTIVITY_TABLE=study_activity
 SUPABASE_BUCKET=livenlearn
-```
-
-### AILearn CLI / quiz flow in `kwangyang/`
-
-```bash
-OPENAI_API_KEY=your-openai-api-key
-AILEARN_LEARNER_ID=default
-AILEARN_TELEGRAM_CHAT_ID=
-AILEARN_NOTES_FILE=
-AILEARN_PROGRESS_STORE=data/progress.json
-AILEARN_GENERATION_MODEL=gpt-4.1
-SUPABASE_STUDY_NOTES_TABLE=study_notes
 SUPABASE_QUIZ_ATTEMPTS_TABLE=quiz_attempts
 SUPABASE_PROGRESS_REPORTS_TABLE=progress_reports
-TELEGRAM_BOT_KEY=your-telegram-bot-token
+
+OPENAI_API_KEY=your-openai-api-key
+QUIZ_GENERATION_MODEL=gpt-4.1
+
+CRON_SECRET=shared-secret-for-calendar-scan
 ```
 
-## Telegram research backend
+Backward-compatible fallbacks still supported by the code:
 
-The backend in `src/` accepts Telegram commands, starts TinyFish research, formats notes, and optionally persists results to Supabase.
+- `SUPABASE_STUDY_NOTES_TABLE` for `SUPABASE_NOTES_TABLE`
+- `AILEARN_GENERATION_MODEL` for `QUIZ_GENERATION_MODEL`
 
-Supported commands:
+Useful optional legacy tuning vars still read by parts of the quiz flow:
 
-- `/start`
-- `/help`
-- `/learn <topic>`
-- `/cancel`
-- `/recap <topic>`
-- `/streak`
-- `/topics` or `/topic`
-- `/style`
-- plain text prompts such as `I have 5 mins to learn about machine learning`
+- `AILEARN_TELEGRAM_QUESTIONS`
+- `AILEARN_TINYFISH_TIMEOUT`
+- `AILEARN_TELEGRAM_CHAT_ID`
 
-Delivery modes:
+### Feature-to-config map
 
-- `polling`: easiest for local development
-- `webhook`: use when you have a public HTTPS endpoint
+- Research only: `TELEGRAM_BOT_TOKEN` and `TINYFISH_API_KEY`
+- Saved notes, `/topics`, `/recap`, `/streak`, style persistence, and uploaded visual asset URLs: add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`
+- `/quiz` and `/report`: add `OPENAI_API_KEY`, `SUPABASE_URL`, and either `SUPABASE_SERVICE_ROLE_KEY` or `SUPABASE_ANON_KEY`
+- `/calendar` and `/scan_now`: add `CRON_SECRET`, deploy the Supabase Edge Functions, and set the Google/Supabase function secrets listed below
 
-Start it with:
+## Supabase Setup
+
+Apply the included migrations:
+
+```bash
+supabase db push
+```
+
+If you are applying SQL manually, this repo already includes migrations for:
+
+- `study_notes`
+- `study_activity`
+- `user_preferences`
+- `google_calendar_connections`
+- `study_slot_nudges`
+- `quiz_microlessons`
+
+### Missing quiz table migration
+
+The bot also writes to `quiz_attempts` and `progress_reports`, but this repository does not currently include a migration for those two tables. Create them manually before using `/quiz` and `/report`.
+
+Example schema that matches the current code:
+
+```sql
+create extension if not exists pgcrypto;
+
+create table if not exists public.quiz_attempts (
+  id uuid primary key default gen_random_uuid(),
+  learner_id text not null,
+  topic text not null,
+  question_text text not null,
+  question_source text not null default 'openai_notes',
+  notes_source_ref text,
+  answer_text text,
+  verdict text not null,
+  score double precision not null,
+  misconception_tags jsonb not null default '[]'::jsonb,
+  missing_points jsonb not null default '[]'::jsonb,
+  source_urls jsonb not null default '[]'::jsonb,
+  microlesson_used boolean not null default false,
+  microlesson_source text,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists quiz_attempts_learner_topic_created_idx
+  on public.quiz_attempts (learner_id, topic, created_at desc);
+
+create table if not exists public.progress_reports (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  learner_id text not null,
+  topic text,
+  attempts_count integer not null default 0,
+  recent_accuracy double precision,
+  previous_accuracy double precision,
+  accuracy_delta double precision,
+  improving_tags jsonb not null default '[]'::jsonb,
+  worsening_tags jsonb not null default '[]'::jsonb,
+  strongest_recent_tags jsonb not null default '[]'::jsonb,
+  report_body jsonb not null default '{}'::jsonb
+);
+
+create index if not exists progress_reports_learner_topic_created_idx
+  on public.progress_reports (learner_id, topic, created_at desc);
+```
+
+### Storage bucket
+
+If you want uploaded public visual URLs in saved research payloads, create a Supabase Storage bucket named `livenlearn` or set `SUPABASE_BUCKET` to your bucket name.
+
+This code generates public URLs with:
+
+```text
+/storage/v1/object/public/<bucket>/<objectPath>
+```
+
+So the bucket should be public unless you plan to change the delivery model.
+
+## Running The Bot
+
+### Polling mode
+
+This is the easiest local setup:
 
 ```bash
 npm start
 ```
 
-Webhook endpoint:
+With `TELEGRAM_MODE=polling`, the process:
 
-```text
-POST /telegram/webhook
-```
+- deletes any existing webhook
+- registers the bot commands
+- polls Telegram for updates
 
-If you set `TELEGRAM_SECRET_TOKEN`, Telegram should send the same value in the `X-Telegram-Bot-Api-Secret-Token` header.
+### Webhook mode
 
-The backend currently sends TinyFish a payload shaped like:
-
-```json
-{
-  "url": "https://duckduckgo.com/?q=machine%20learning",
-  "goal": "Research the topic and return deep high-level study notes plus Mermaid-based visual specs in strict JSON",
-  "browser_profile": "stealth",
-  "api_integration": "telegram-bot"
-}
-```
-
-## AILearn CLI and quiz flow
-
-The `kwangyang/` flow focuses on learning reinforcement:
-
-- generate quiz questions from stored study notes
-- grade answers with OpenAI
-- call TinyFish after weak answers to build remediation context
-- persist quiz attempts and progress reports
-- optionally run as a Telegram quiz bot
-
-Run the CLI:
+Set:
 
 ```bash
-npm run ailearn -- --topic "LLMs and inference"
+TELEGRAM_MODE=webhook
+PORT=3000
+TELEGRAM_SECRET_TOKEN=optional-shared-secret
 ```
 
-If `--topic` is omitted, the app prompts for one interactively.
+The server exposes:
 
-Print a progress report:
+- `GET /health`
+- `POST /telegram/webhook`
 
-```bash
-npm run ailearn -- --learner-id default --topic "LLMs and inference" --report-only
-```
+If you use `TELEGRAM_SECRET_TOKEN`, Telegram must send the same value in the `X-Telegram-Bot-Api-Secret-Token` header.
 
-Run the quiz bot:
+This repo does not auto-register the webhook with Telegram. In webhook mode you still need to point Telegram at your public HTTPS endpoint yourself.
 
-```bash
-npm run ailearn:telegram
-```
+## Telegram Commands
 
-## Supabase
+- `/start`
+- `/help`
+- `/learn <topic>`
+- `/quiz [topic]`
+- `/stop`
+- `/cancel`
+- `/recap <topic>`
+- `/report [topic]`
+- `/streak`
+- `/topics`
+- `/topic`
+- `/style`
+- `/calendar`
+- `/scan_now`
 
-For note storage used by the Telegram backend, you can run:
+The bot also accepts plain-language study prompts such as:
 
-```text
-supabase-study-notes.sql
-```
+- `I have 5 mins to learn about machine learning`
+- `Give me a deep lesson on reinforcement learning`
+- `Teach me about transformers`
 
-For the AILearn quiz flow and Google Calendar scheduling, the repo also includes:
+## Bot Behavior
 
-- `supabase/migrations/`
-- `supabase/functions/`
+- `/learn` starts a TinyFish research run and sends progress heartbeats every 30 seconds
+- research results are formatted into notes, source links, and optional rendered visuals
+- Mermaid visuals are rendered into `generated_visuals/` as PDF and JPEG before Telegram delivery
+- saved topics can be revisited through `/topics` and `/recap`
+- `/style` persists assistant tone in `user_preferences` when Supabase is configured
+- `/quiz` builds a question set from saved notes, grades answers, stores attempts, and sends a post-quiz micro-lesson when needed
+- `/scan_now` calls the Supabase Edge Function directly for the current Telegram chat using `CRON_SECRET`
 
-The current Edge Functions cover:
+## Google Calendar Integration
 
-- Google OAuth start
-- Google OAuth callback
-- calendar slot scanning
+The calendar flow is split between the Telegram bot and Supabase Edge Functions:
 
-Deploy them with:
+1. The learner runs `/calendar`
+2. The bot returns a Google OAuth link
+3. The OAuth callback stores the calendar connection in Supabase
+4. A scheduled or manual scan checks for free slots
+5. The learner gets a Telegram nudge for either a short `10-15` minute review gap or a `30` minute quiz window
+
+### Deploy the Edge Functions
 
 ```bash
 supabase functions deploy google-calendar-oauth-start
@@ -191,27 +272,21 @@ supabase functions deploy google-calendar-oauth-callback
 supabase functions deploy calendar-slot-scan
 ```
 
-## Google Calendar integration
-
-The first-pass calendar integration is built around Telegram plus Supabase Edge Functions:
-
-- the learner runs `/calendar` in Telegram
-- the bot returns a Google OAuth link
-- a scheduled scanner checks for free slots
-- Live&Learn can send a Telegram reminder and create a calendar event
-
-Required Supabase secrets:
+### Required Supabase function secrets
 
 ```bash
+supabase secrets set SUPABASE_URL=...
+supabase secrets set SUPABASE_SERVICE_ROLE_KEY=...
 supabase secrets set GOOGLE_CLIENT_ID=...
 supabase secrets set GOOGLE_CLIENT_SECRET=...
 supabase secrets set GOOGLE_OAUTH_STATE_SECRET=...
 supabase secrets set CRON_SECRET=...
 supabase secrets set TELEGRAM_BOT_KEY=...
-supabase secrets set SUPABASE_SERVICE_ROLE_KEY=...
 ```
 
-Optional tuning secrets:
+Important: the Edge Function currently reads `TELEGRAM_BOT_KEY`, not `TELEGRAM_BOT_TOKEN`, for Telegram nudge delivery. Set that secret to the same bot token.
+
+### Optional calendar tuning secrets
 
 ```bash
 supabase secrets set CALENDAR_MIN_SLOT_MINUTES=30
@@ -220,17 +295,37 @@ supabase secrets set CALENDAR_SESSION_MINUTES=30
 supabase secrets set CALENDAR_QUIET_HOURS_START=8
 supabase secrets set CALENDAR_QUIET_HOURS_END=21
 supabase secrets set CALENDAR_SCAN_HORIZON_MINUTES=120
+supabase secrets set CALENDAR_EVENT_TITLE="Live&Learn review"
+supabase secrets set CALENDAR_EVENT_DESCRIPTION="Time to refresh key knowledge with Live&Learn."
 ```
 
-Google OAuth redirect URI:
+### Google OAuth redirect URI
 
 ```text
 https://<your-project-ref>.supabase.co/functions/v1/google-calendar-oauth-callback
 ```
 
-## Notes
+### Trigger the scan manually
 
-- Keep `.env` local and out of version control.
-- Keep `node_modules/` and `generated_visuals/` ignored.
-- Make sure no live API keys or bot tokens are committed.
-- `local-backup/` still contains your pre-merge copies if you want to review them later.
+From Telegram:
+
+- `/scan_now`
+
+From PowerShell:
+
+```powershell
+.\scripts\run-calendar-scan-at.ps1 -Time "15:25" -ChatId "123456789"
+.\scripts\run-calendar-scan-at.ps1 -Time "15:25" -ChatId "123456789" -DryRun
+.\scripts\run-calendar-scan-at.ps1 -Date "2026-03-28" -Time "15:25" -LearnerId "telegram:123456789"
+```
+
+The script reads `.env` automatically and falls back to `SUPABASE_URL`, `CRON_SECRET`, `TELEGRAM_CHAT_ID`, or `AILEARN_TELEGRAM_CHAT_ID` from the environment.
+
+## Notes And Caveats
+
+- `.env` is intentionally gitignored
+- `generated_visuals/` is intentionally gitignored
+- `npm run check` only does syntax validation, not integration tests
+- the current calendar scan records every nudge as `notification_kind = 'review'` even when the slot is quiz-sized
+- webhook registration with Telegram is manual
+- `.env.example` is currently not exhaustive; the list in this README reflects the actual code paths as of March 28, 2026

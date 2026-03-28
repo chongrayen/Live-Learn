@@ -1,5 +1,5 @@
 import { createSupabaseAdmin, getRequiredEnv, jsonResponse } from "../_shared/config.ts";
-import { createCalendarEvent, fetchFreeBusy, refreshGoogleAccessToken } from "../_shared/googleCalendar.ts";
+import { fetchFreeBusy, refreshGoogleAccessToken } from "../_shared/googleCalendar.ts";
 import { sendTelegramMessage } from "../_shared/telegram.ts";
 
 type CalendarConnection = {
@@ -30,9 +30,13 @@ type CandidateSlot = {
   freeWindowEnd: Date;
   scheduledStart: Date;
   scheduledEnd: Date;
+  slotKind: "review" | "quiz";
 };
 
 const DEFAULT_SCAN_HORIZON_MINUTES = Number(Deno.env.get("CALENDAR_SCAN_HORIZON_MINUTES") || 120);
+const SHORT_SLOT_MINUTES = 10;
+const SHORT_SLOT_MAX_MINUTES = 15;
+const LONG_SLOT_MINUTES = 30;
 
 function addMinutes(date: Date, minutes: number) {
   return new Date(date.getTime() + minutes * 60_000);
@@ -133,18 +137,14 @@ function findCandidateSlot({
   freeWindows,
   now,
   timeZone,
-  minSlotMinutes,
   lookaheadMinutes,
-  sessionMinutes,
   quietHoursStart,
   quietHoursEnd,
 }: {
   freeWindows: BusyWindow[];
   now: Date;
   timeZone: string;
-  minSlotMinutes: number;
   lookaheadMinutes: number;
-  sessionMinutes: number;
   quietHoursStart: number;
   quietHoursEnd: number;
 }) {
@@ -161,7 +161,17 @@ function findCandidateSlot({
     }
 
     const availableMinutes = diffMinutes(scheduledStart, window.end);
-    if (availableMinutes < minSlotMinutes) {
+    if (availableMinutes >= LONG_SLOT_MINUTES) {
+      return {
+        freeWindowStart: window.start,
+        freeWindowEnd: window.end,
+        scheduledStart,
+        scheduledEnd: addMinutes(scheduledStart, LONG_SLOT_MINUTES),
+        slotKind: "quiz",
+      } satisfies CandidateSlot;
+    }
+
+    if (availableMinutes < SHORT_SLOT_MINUTES || availableMinutes > SHORT_SLOT_MAX_MINUTES) {
       continue;
     }
 
@@ -169,7 +179,8 @@ function findCandidateSlot({
       freeWindowStart: window.start,
       freeWindowEnd: window.end,
       scheduledStart,
-      scheduledEnd: addMinutes(scheduledStart, Math.min(sessionMinutes, availableMinutes)),
+      scheduledEnd: addMinutes(scheduledStart, availableMinutes),
+      slotKind: "review",
     } satisfies CandidateSlot;
   }
 
@@ -188,17 +199,16 @@ function formatRange(start: Date, end: Date, timeZone: string) {
   return `${formatter.format(start)} to ${formatter.format(end)}`;
 }
 
-function formatTelegramText(slot: CandidateSlot, timeZone: string, eventLink?: string | null) {
+function formatTelegramText(slot: CandidateSlot, timeZone: string) {
+  const isQuizSlot = slot.slotKind === "quiz";
   const lines = [
     "You have a free slot for Live&Learn.",
     "",
     `Suggested study window: ${formatRange(slot.scheduledStart, slot.scheduledEnd, timeZone)}`,
-    "It is review time. Use /quiz to start a quick round now.",
+    isQuizSlot
+      ? "You have about 30 minutes free. It is quiz time. Use /quiz to start a full round now."
+      : "You have a short 10-15 minute gap. It is review time. Use /quiz to do a quick refresh now.",
   ];
-
-  if (eventLink) {
-    lines.push("", `Calendar event created: ${eventLink}`);
-  }
 
   return lines.join("\n");
 }
@@ -259,9 +269,7 @@ async function processConnection(
     freeWindows,
     now,
     timeZone,
-    minSlotMinutes: connection.min_slot_minutes,
     lookaheadMinutes: connection.lookahead_minutes,
-    sessionMinutes: connection.session_minutes,
     quietHoursStart: connection.quiet_hours_start,
     quietHoursEnd: connection.quiet_hours_end,
   });
@@ -308,39 +316,16 @@ async function processConnection(
       slotEndIso,
       scheduledStartIso: slot.scheduledStart.toISOString(),
       scheduledEndIso: slot.scheduledEnd.toISOString(),
+      slotKind: slot.slotKind,
     };
   }
 
-  let calendarEventId: string | null = null;
-  let calendarEventLink: string | null = null;
-  let calendarEventCreated = false;
   let telegramSent = false;
   const errors: string[] = [];
   const canSendTelegram = Boolean(connection.reminders_enabled && connection.telegram_chat_id);
-  const canCreateEvent = Boolean(connection.create_events);
-
-  if (canCreateEvent) {
-    try {
-      const event = await createCalendarEvent({
-        accessToken,
-        calendarId: connection.google_calendar_id || "primary",
-        title: connection.event_title || "Live&Learn review",
-        description: connection.event_description || "Time to refresh key knowledge with Live&Learn.",
-        startIso: slot.scheduledStart.toISOString(),
-        endIso: slot.scheduledEnd.toISOString(),
-        timeZone,
-      });
-
-      calendarEventId = event.id || null;
-      calendarEventLink = event.htmlLink || null;
-      calendarEventCreated = Boolean(calendarEventId);
-    } catch (error) {
-      errors.push(`Calendar event creation failed: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
 
   const telegramBotKey = Deno.env.get("TELEGRAM_BOT_KEY");
-  const messageText = formatTelegramText(slot, timeZone, calendarEventLink);
+  const messageText = formatTelegramText(slot, timeZone);
 
   if (canSendTelegram) {
     if (!telegramBotKey) {
@@ -359,7 +344,7 @@ async function processConnection(
     }
   }
 
-  const delivered = telegramSent || calendarEventCreated;
+  const delivered = telegramSent;
   const status = errors.length === 0
     ? (delivered ? "sent" : "skipped")
     : (delivered ? "partial" : "failed");
@@ -375,12 +360,13 @@ async function processConnection(
     scheduled_end_at: slot.scheduledEnd.toISOString(),
     status,
     telegram_sent: telegramSent,
-    calendar_event_created: calendarEventCreated,
-    calendar_event_id: calendarEventId,
-    calendar_event_link: calendarEventLink,
+    calendar_event_created: false,
+    calendar_event_id: null,
+    calendar_event_link: null,
     message_text: messageText,
     error_text: errors.length > 0 ? errors.join(" | ") : null,
     metadata: {
+      slot_kind: slot.slotKind,
       time_zone: timeZone,
     },
   });
@@ -404,7 +390,7 @@ async function processConnection(
     scheduledStartIso: slot.scheduledStart.toISOString(),
     scheduledEndIso: slot.scheduledEnd.toISOString(),
     telegramSent,
-    calendarEventCreated,
+    slotKind: slot.slotKind,
   };
 }
 
@@ -416,12 +402,23 @@ Deno.serve(async (request) => {
 
     const url = new URL(request.url);
     const dryRun = url.searchParams.get("dry_run") === "1";
+    const learnerIdFilter = url.searchParams.get("learner_id");
+    const telegramChatIdFilter = url.searchParams.get("telegram_chat_id");
     const admin = createSupabaseAdmin();
 
-    const { data: rows, error } = await admin
+    let query = admin
       .from("google_calendar_connections")
       .select("*")
       .is("disabled_at", null);
+
+    if (learnerIdFilter) {
+      query = query.eq("learner_id", learnerIdFilter);
+    }
+    if (telegramChatIdFilter) {
+      query = query.eq("telegram_chat_id", telegramChatIdFilter);
+    }
+
+    const { data: rows, error } = await query;
 
     if (error) {
       throw new Error(`Unable to load calendar connections: ${error.message}`);
@@ -446,6 +443,8 @@ Deno.serve(async (request) => {
 
     return jsonResponse({
       dryRun,
+      learnerIdFilter,
+      telegramChatIdFilter,
       processed: connections.length,
       results,
     });
