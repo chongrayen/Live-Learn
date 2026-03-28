@@ -1,18 +1,25 @@
 {
-  "name": "live-learn-telegram-backend",
+  "name": "live-learn",
   "version": "1.0.0",
   "private": true,
-  "description": "Minimal Telegram bot backend for research-based learning flows.",
+  "description": "Live&Learn repo with the Telegram research backend plus the AILearn CLI and quiz flow.",
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "node --watch src/server.js"
+    "dev": "node --watch src/server.js",
+    "ailearn": "node kwangyang/main.js",
+    "ailearn:telegram": "node kwangyang/main.js --telegram",
+    "check": "node --check src/server.js && node --check kwangyang/main.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "dependencies": {
     "@mermaid-js/mermaid-cli": "^11.12.0",
+    "@supabase/supabase-js": "^2.100.1",
+    "@tiny-fish/sdk": "^0.0.5",
+    "dotenv": "^17.3.1",
+    "openai": "^6.33.0",
     "sharp": "^0.34.5"
   }
 }
