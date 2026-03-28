@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Live&amp;Learn</title>
+    <meta
+      name="description"
+      content="Live&Learn- allow tinyfish to improve your learning experience."
+    >
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">Study interface prototype</p>
+          <h1>Live&amp;Learn</h1>
+          <p class="hero-subtitle">allow tinyfish to improve your learning experience</p>
+          <p class="hero-description">
+            Type a topic, ask for a five-minute recap or a deep dive, and turn the bot workflow into a focused study desk.
+          </p>
+        </div>
+        <div class="hero-metrics">
+          <div class="metric-card">
+            <span class="metric-label">Today</span>
+            <strong id="today-total">0 sessions</strong>
+            <span class="metric-meta">Your current local study activity</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">Current streak</span>
+            <strong id="current-streak">0 days</strong>
+            <span class="metric-meta">Keep the chain alive</span>
+          </div>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <aside class="sidebar">
+          <section class="panel panel-history">
+            <div class="panel-heading">
+              <h2>Past Topics</h2>
+              <button id="refresh-topics" class="ghost-button" type="button">Refresh</button>
+            </div>
+            <p class="panel-copy">Pick up where you left off or load a quick recap.</p>
+            <label class="field-label" for="topic-select">Saved topic list</label>
+            <select id="topic-select" class="select-field">
+              <option value="">No topic selected</option>
+            </select>
+            <div class="stacked-actions">
+              <button id="load-topic" class="secondary-button" type="button">Load into composer</button>
+              <button id="recap-topic" class="secondary-button" type="button">Quick recap</button>
+            </div>
+            <div id="topic-pills" class="topic-pills"></div>
+          </section>
+
+          <section class="panel panel-shortcuts">
+            <h2>Fast prompts</h2>
+            <div class="shortcut-grid">
+              <button class="shortcut-chip" data-prompt="I have 5 mins to learn about testmaterial">5 min sprint</button>
+              <button class="shortcut-chip" data-prompt="Teach me indepth about testmaterial">Deep lesson</button>
+              <button class="shortcut-chip" data-prompt="Give me a crash course on machine learning">Crash course</button>
+              <button class="shortcut-chip" data-prompt="/learn testmaterial">Test material</button>
+            </div>
+          </section>
+        </aside>
+
+        <section class="main-panel">
+          <section class="panel composer-panel">
+            <div class="panel-heading">
+              <h2>Ask Live&amp;Learn</h2>
+              <span id="status-badge" class="status-badge idle">Ready</span>
+            </div>
+            <label class="field-label" for="prompt-input">Topic or natural-language prompt</label>
+            <input
+              id="prompt-input"
+              class="prompt-input"
+              list="topic-history"
+              placeholder="Try: I have 5 mins to learn about chicken machines"
+              autocomplete="off"
+            >
+            <datalist id="topic-history"></datalist>
+            <div class="composer-actions">
+              <button id="learn-button" class="primary-button" type="button">Generate lesson</button>
+              <button id="clear-button" class="ghost-button" type="button">Clear</button>
+            </div>
+            <p class="helper-copy">
+              You can write naturally. The parser picks up quick recap requests, time limits, and in-depth learning cues.
+            </p>
+          </section>
+
+          <section id="result-shell" class="result-shell">
+            <article class="panel result-panel empty-state" id="empty-state">
+              <p class="eyebrow">Lesson output</p>
+              <h2>Everything you learn will land here</h2>
+              <p>
+                Expect a high-level overview, tighter notes, sources, and downloadable visual files when the render path is available.
+              </p>
+            </article>
+
+            <article id="lesson-panel" class="panel result-panel hidden">
+              <div class="panel-heading">
+                <div>
+                  <p id="lesson-kicker" class="eyebrow">Focused lesson</p>
+                  <h2 id="lesson-topic">Topic</h2>
+                </div>
+                <button id="save-copy" class="ghost-button" type="button">Copy overview</button>
+              </div>
+
+              <div class="lesson-overview">
+                <p id="lesson-overview"></p>
+              </div>
+
+              <section class="speed-reader">
+                <div class="panel-heading">
+                  <div>
+                    <p class="eyebrow">Rapid visual mode</p>
+                    <h3>Flash-read any part of the learning loop</h3>
+                  </div>
+                  <div class="speed-meta">
+                    <span id="speed-source">Lesson mode</span>
+                    <span id="speed-word-count">0 words</span>
+                    <span id="speed-index">0 / 0</span>
+                  </div>
+                </div>
+
+                <div class="speed-stage">
+                  <span class="speed-anchor">+</span>
+                  <div id="speed-word" class="speed-word">Ready</div>
+                </div>
+
+                <div class="speed-controls">
+                  <button id="speed-toggle" class="primary-button" type="button">Play</button>
+                  <button id="speed-reset" class="ghost-button" type="button">Reset</button>
+                  <label class="speed-source-wrap" for="speed-source-select">
+                    <span>Source</span>
+                    <select id="speed-source-select" class="select-field speed-select">
+                      <option value="lesson">Lesson</option>
+                      <option value="quiz">Quiz thread</option>
+                      <option value="microLesson">Micro-lesson</option>
+                      <option value="report">Progress report</option>
+                    </select>
+                  </label>
+                  <label class="speed-slider-wrap" for="speed-range">
+                    <span>WPM</span>
+                    <input id="speed-range" type="range" min="180" max="720" step="15" value="360">
+                    <strong id="speed-value">360</strong>
+                  </label>
+                </div>
+              </section>
+
+              <section class="quiz-chatbox">
+                <div class="panel-heading">
+                  <div>
+                    <p class="eyebrow">Quiz reinforcement loop</p>
+                    <h3>Answer pushed quiz questions in a real reply thread</h3>
+                  </div>
+                  <span id="quiz-status" class="quiz-status">Standby</span>
+                </div>
+
+                <div class="quiz-setup">
+                  <div class="quiz-setup-copy">
+                    <span class="quiz-role">Session setup</span>
+                    <p>Choose how many questions the next reinforcement round should send, then answer each one in free text.</p>
+                  </div>
+                  <div class="quiz-setup-actions">
+                    <label class="field-label" for="quiz-count">Question count</label>
+                    <select id="quiz-count" class="select-field quiz-count-select">
+                      <option value="3">3 questions</option>
+                      <option value="5" selected>5 questions</option>
+                      <option value="10">10 questions</option>
+                    </select>
+                    <button id="quiz-start" class="secondary-button" type="button">Start quiz loop</button>
+                  </div>
+                </div>
+
+                <div id="quiz-thread" class="quiz-thread">
+                  <article class="quiz-message bot">
+                    <span class="quiz-role">Live&amp;Learn Quiz</span>
+                    <p>The next pushed quiz will appear here as a chat prompt.</p>
+                  </article>
+                  <article class="quiz-message system">
+                    <span class="quiz-role">Prepared flow</span>
+                    <p>This area is ready for question prompts, answer replies, grading feedback, and weak-point follow-ups.</p>
+                  </article>
+                </div>
+
+                <form id="quiz-form" class="quiz-compose">
+                  <label class="field-label" for="quiz-input">Reply to the active quiz prompt</label>
+                  <textarea
+                    id="quiz-input"
+                    class="quiz-input"
+                    rows="3"
+                    placeholder="Type your answer here. This UI is prepared for the incoming quiz-reply feature."
+                  ></textarea>
+                  <div class="quiz-actions">
+                    <button id="quiz-send" class="primary-button" type="submit">Send answer</button>
+                    <button id="quiz-clear" class="ghost-button" type="button">Clear</button>
+                  </div>
+                </form>
+
+                <div class="quiz-support-grid">
+                  <section class="quiz-support-card">
+                    <span class="quiz-role">Post-quiz micro-lesson</span>
+                    <div id="quiz-microlesson" class="quiz-support-body">
+                      <p>When the learner misses concepts, the consolidated micro-lesson will appear here with alternative explanations, worked examples, common confusion, and next steps.</p>
+                    </div>
+                  </section>
+
+                  <section class="quiz-support-card">
+                    <span class="quiz-role">Progress report</span>
+                    <div id="quiz-report" class="quiz-support-body">
+                      <p>Accuracy trends, improving areas, and tags that still need attention will be summarized here after the quiz session finishes.</p>
+                    </div>
+                  </section>
+                </div>
+              </section>
+
+              <div class="content-grid">
+                <section class="content-card">
+                  <h3>Need-to-know</h3>
+                  <div id="notes-sections" class="notes-sections"></div>
+                </section>
+
+                <section class="content-card">
+                  <h3>Sources</h3>
+                  <ul id="sources-list" class="link-list"></ul>
+                </section>
+
+                <section class="content-card">
+                  <h3>Visual study pack</h3>
+                  <ul id="visual-list" class="link-list"></ul>
+                </section>
+
+                <section class="content-card">
+                  <h3>Go next</h3>
+                  <ul id="next-topics" class="bullet-list"></ul>
+                </section>
+              </div>
+
+              <div id="warnings" class="warning-stack"></div>
+            </article>
+          </section>
+        </section>
+      </main>
+    </div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
